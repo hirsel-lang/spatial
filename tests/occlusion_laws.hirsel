@@ -105,13 +105,20 @@ pub fn occlusion_hides_no_side_that_a_pixel_ray_reaches() -> Result[(), String] 
         carve(mut w, (n * 11 + 7) % 36, [9i32, 5i32, 27i32], [22i32, 21i32, 31i32])
         let eye = [views[n][0], views[n][1], views[n][2]]
         let target = [views[n][3], views[n][4], views[n][5]]
-        let eye32 = math3d_core.vec3.new(float.narrow(eye[0]), float.narrow(eye[1]), float.narrow(eye[2]))
+        let eye32 = math3d_core.vec3.new(
+            float.narrow(eye[0]),
+            float.narrow(eye[1]),
+            float.narrow(eye[2]),
+        )
         let to32 = math3d_core.vec3.new(
             float.narrow(target[0]),
             float.narrow(target[1]),
             float.narrow(target[2]),
         )
-        let to_clip = math3d_core.mat4.mul(lens, math3d_core.mat4.look_at_rh(eye32, to32, math3d_core.vec3.new(0.0f32, 1.0f32, 0.0f32)))
+        let to_clip = math3d_core.mat4.mul(
+            lens,
+            math3d_core.mat4.look_at_rh(eye32, to32, math3d_core.vec3.new(0.0f32, 1.0f32, 0.0f32)),
+        )
         gather_solids(w, eye32, 160, mut vertices, mut indices)
         occlusion.clear(mut buffer)
         occlusion.render_triangles(mut buffer, to_clip, vertices, indices)
@@ -151,7 +158,10 @@ pub fn occlusion_hides_no_side_that_a_pixel_ray_reaches() -> Result[(), String] 
 }
 
 fn box_of(lo: Inline[f32, 3], hi: Inline[f32, 3]) -> math3d_core.Aabb {
-    math3d_core.Aabb(min: math3d_core.vec3.new(lo[0], lo[1], lo[2]), max: math3d_core.vec3.new(hi[0], hi[1], hi[2]))
+    math3d_core.Aabb(
+        min: math3d_core.vec3.new(lo[0], lo[1], lo[2]),
+        max: math3d_core.vec3.new(hi[0], hi[1], hi[2]),
+    )
 }
 
 /// bug: Nothing is ever hidden, depth is compared the wrong way round, an old frame survives

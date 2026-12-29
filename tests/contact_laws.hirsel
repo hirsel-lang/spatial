@@ -9,7 +9,10 @@ fn near_vec3(actual: math3d_core.Vec3, expected: math3d_core.Vec3) -> bool {
 }
 
 fn unit_box() -> math3d_core.Aabb {
-    query.aabb_new(math3d_core.vec3.new(-1.0f32, -1.0f32, -1.0f32), math3d_core.vec3.new(1.0f32, 1.0f32, 1.0f32))
+    query.aabb_new(
+        math3d_core.vec3.new(-1.0f32, -1.0f32, -1.0f32),
+        math3d_core.vec3.new(1.0f32, 1.0f32, 1.0f32),
+    )
 }
 
 fn expect_contact(
@@ -128,7 +131,11 @@ pub fn capsule_aabb_contact_hand_derived() -> Result[(), String] {
     if option.is_some(query.capsule_aabb_contact(apart, unit_box())) {
         return Error("separated sphere reported contact")
     }
-    let negative = math3d_core.Capsule(a: math3d_core.vec3.zero(), b: math3d_core.vec3.zero(), radius: -1.0f32)
+    let negative = math3d_core.Capsule(
+        a: math3d_core.vec3.zero(),
+        b: math3d_core.vec3.zero(),
+        radius: -1.0f32,
+    )
     if option.is_some(query.capsule_aabb_contact(negative, unit_box())) {
         return Error("negative radius reported contact")
     }
@@ -204,9 +211,18 @@ pub fn frustum_planes_cull_each_side() -> Result[(), String] {
         }
     }
     let finite = query
-        .frustum_from_view_proj(math3d_core.mat4.perspective_reversed_z_rh(math3d_core.FRAC_PI_2, 1.0f32, 1.0f32, 100.0f32))
+        .frustum_from_view_proj(math3d_core.mat4.perspective_reversed_z_rh(
+        math3d_core.FRAC_PI_2,
+        1.0f32,
+        1.0f32,
+        100.0f32,
+    ))
     let infinite = query
-        .frustum_from_view_proj(math3d_core.mat4.perspective_infinite_reversed_z_rh(math3d_core.FRAC_PI_2, 1.0f32, 1.0f32))
+        .frustum_from_view_proj(math3d_core.mat4.perspective_infinite_reversed_z_rh(
+        math3d_core.FRAC_PI_2,
+        1.0f32,
+        1.0f32,
+    ))
     let cases = [
         (math3d_core.vec3.new(0.0f32, 0.0f32, -50.0f32), true, true),
         (math3d_core.vec3.new(49.0f32, -49.0f32, -50.0f32), true, true),

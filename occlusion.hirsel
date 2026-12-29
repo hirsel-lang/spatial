@@ -2028,7 +2028,11 @@ type Rect {
     w: f32,
 }
 
-fn project_box(to_clip_space: math3d_core.Mat4, box: math3d_core.Aabb, near_w: f32) -> Option[Rect] noalloc {
+fn project_box(
+    to_clip_space: math3d_core.Mat4,
+    box: math3d_core.Aabb,
+    near_w: f32,
+) -> Option[Rect] noalloc {
     let m = to_clip_space
     let x: Inline[
         F4,

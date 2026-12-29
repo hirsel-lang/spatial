@@ -1,4 +1,9 @@
-fn check_dynamic(tree: dynamic_bvh.Tree, items: List[math3d_core.BvhItem], box: math3d_core.Aabb, ray: math3d_core.Ray) {
+fn check_dynamic(
+    tree: dynamic_bvh.Tree,
+    items: List[math3d_core.BvhItem],
+    box: math3d_core.Aabb,
+    ray: math3d_core.Ray,
+) {
     let n = list.len(items)
     assert(dynamic_bvh.len(tree) == n)
     let mut stack: dynamic_bvh.Stack = [0u64; 46]
@@ -7,7 +12,8 @@ fn check_dynamic(tree: dynamic_bvh.Tree, items: List[math3d_core.BvhItem], box: 
     let mut rays = list.filled(n, math3d_core.RayHit(t: 0.0f32, id: 0u32))
     let mut pairs = list.filled(n * n / 2, 0u64)
     let mut seen = list.filled(97, false)
-    let f = query.frustum_from_view_proj(math3d_core.mat4.perspective_reversed_z_rh(1.4, 1.0, 0.2, 9.0))
+    let f = query
+        .frustum_from_view_proj(math3d_core.mat4.perspective_reversed_z_rh(1.4, 1.0, 0.2, 9.0))
     for planes in [false, true] {
         let count = if planes {
             result.unwrap(dynamic_bvh.query_frustum(tree, f, mut hits, mut stack))
@@ -40,7 +46,8 @@ fn check_dynamic(tree: dynamic_bvh.Tree, items: List[math3d_core.BvhItem], box: 
         }
         assert(count == want)
     }
-    let count = result.unwrap(dynamic_bvh.query_ray(tree, ray, 0.0, math3d_core.INFINITY, mut rays, mut stack))
+    let count = result
+        .unwrap(dynamic_bvh.query_ray(tree, ray, 0.0, math3d_core.INFINITY, mut rays, mut stack))
     let want = linear_ray_all_oracle(items, ray, 0.0, math3d_core.INFINITY)
     assert(count == list.len(want))
     for hit in want {
@@ -74,7 +81,10 @@ pub fn dynamic_tree_edits_match_linear_queries_and_pairs() {
     let mut items: List[math3d_core.BvhItem] = list.new()
     let mut rng = std.rand.new(77u64, 13u64)
     let ray = query.ray_new(math3d_core.vec3.zero(), math3d_core.vec3.new(-0.0, 0.0, -1.0))
-    let window_box = query.aabb_new(math3d_core.vec3.neg(math3d_core.vec3.one()), math3d_core.vec3.one())
+    let window_box = query.aabb_new(
+        math3d_core.vec3.neg(math3d_core.vec3.one()),
+        math3d_core.vec3.one(),
+    )
     check_dynamic(tree, items, window_box, ray)
     for i in 0u32 .. 97u32 {
         let id = (i * 41u32) % 97u32
@@ -123,7 +133,9 @@ pub fn dynamic_tree_rejects_stale_handles_and_partial_writes() {
     assert(result.is_err(dynamic_bvh.insert(mut tree, 2u32, b)))
     assert(result.is_err(dynamic_bvh.insert(mut tree, 3u32, b)))
     assert(result.is_err(dynamic_bvh.update(mut tree, h, bad)))
-    let batch: List[math3d_core.BvhItem] = [math3d_core.BvhItem(id: 2u32, bounds: b), math3d_core.BvhItem(id: 0u32, bounds: bad)]
+    let batch: List[
+        math3d_core.BvhItem,
+    ] = [math3d_core.BvhItem(id: 2u32, bounds: b), math3d_core.BvhItem(id: 0u32, bounds: bad)]
     assert(result.is_err(dynamic_bvh.set_many(mut tree, view batch)))
     assert(query.aabb_bits_eq(option.unwrap(dynamic_bvh.bounds(tree, h)), a))
     result.unwrap(dynamic_bvh.remove(mut tree, h))
@@ -135,7 +147,11 @@ pub fn dynamic_tree_rejects_stale_handles_and_partial_writes() {
     assert(short[0] == 77u32)
     assert(result.is_err(dynamic_bvh.query_pairs(tree, mut pairs)))
     let all = math3d_core.Aabb(
-        min: math3d_core.vec3.new(-math3d_core.INFINITY, -math3d_core.INFINITY, -math3d_core.INFINITY),
+        min: math3d_core.vec3.new(
+            -math3d_core.INFINITY,
+            -math3d_core.INFINITY,
+            -math3d_core.INFINITY,
+        ),
         max: math3d_core.vec3.new(math3d_core.INFINITY, math3d_core.INFINITY, math3d_core.INFINITY),
     )
     assert(result.unwrap(dynamic_bvh.query_aabb(tree, all, mut hits, mut stack)) == 2)

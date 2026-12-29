@@ -116,7 +116,11 @@ pub fn test_hiz_rect(
     Occluded
 }
 
-pub fn test_hiz_box(h: HiZ, to_clip_space: math3d_core.Mat4, box: math3d_core.Aabb) -> Visibility noalloc {
+pub fn test_hiz_box(
+    h: HiZ,
+    to_clip_space: math3d_core.Mat4,
+    box: math3d_core.Aabb,
+) -> Visibility noalloc {
     let Some(r) = project_box(to_clip_space, box, h.near_w) else {
         return Visible
     }

@@ -63,7 +63,10 @@ pub fn aabb_surface_area(b: math3d_core.Aabb) -> f32 noalloc {
 }
 
 pub fn aabb_union(a: math3d_core.Aabb, b: math3d_core.Aabb) -> math3d_core.Aabb noalloc {
-    math3d_core.Aabb(min: math3d_core.vec3.min(a.min, b.min), max: math3d_core.vec3.max(a.max, b.max))
+    math3d_core.Aabb(
+        min: math3d_core.vec3.min(a.min, b.min),
+        max: math3d_core.vec3.max(a.max, b.max),
+    )
 }
 
 pub fn aabb_expand_point(b: math3d_core.Aabb, p: math3d_core.Vec3) -> math3d_core.Aabb noalloc {
@@ -113,7 +116,11 @@ pub fn ray_at(ray: math3d_core.Ray, t: f32) -> math3d_core.Vec3 noalloc {
     )
 }
 
-pub fn capsule_new(a: math3d_core.Vec3, b: math3d_core.Vec3, radius: f32) -> math3d_core.Capsule noalloc {
+pub fn capsule_new(
+    a: math3d_core.Vec3,
+    b: math3d_core.Vec3,
+    radius: f32,
+) -> math3d_core.Capsule noalloc {
     if !float.ge(radius, 0.0f32) || !std.float.is_finite(radius) {
         fail("invalid Capsule radius")
     }
@@ -179,8 +186,16 @@ pub fn point_segment_closest(
     if !float.gt(denom, 0.0f32) {
         return a
     }
-    let t = std.float.clamp(math3d_core.vec3.dot(math3d_core.vec3.sub(p, a), ab) / denom, 0.0f32, 1.0f32)
-    math3d_core.vec3.new(float.mul_add(ab.x, t, a.x), float.mul_add(ab.y, t, a.y), float.mul_add(ab.z, t, a.z))
+    let t = std.float.clamp(
+        math3d_core.vec3.dot(math3d_core.vec3.sub(p, a), ab) / denom,
+        0.0f32,
+        1.0f32,
+    )
+    math3d_core.vec3.new(
+        float.mul_add(ab.x, t, a.x),
+        float.mul_add(ab.y, t, a.y),
+        float.mul_add(ab.z, t, a.z),
+    )
 }
 
 /// Closest point on AABB `box` to point `p`.
@@ -555,10 +570,18 @@ fn ray_capsule_wide(
 }
 
 fn eval_segment(a: math3d_core.Vec3, d: math3d_core.Vec3, t: f32) -> math3d_core.Vec3 noalloc {
-    math3d_core.vec3.new(float.mul_add(d.x, t, a.x), float.mul_add(d.y, t, a.y), float.mul_add(d.z, t, a.z))
+    math3d_core.vec3.new(
+        float.mul_add(d.x, t, a.x),
+        float.mul_add(d.y, t, a.y),
+        float.mul_add(d.z, t, a.z),
+    )
 }
 
-fn segment_aabb_best_t(a: math3d_core.Vec3, b: math3d_core.Vec3, box: math3d_core.Aabb) -> f32 noalloc {
+fn segment_aabb_best_t(
+    a: math3d_core.Vec3,
+    b: math3d_core.Vec3,
+    box: math3d_core.Aabb,
+) -> f32 noalloc {
     let d = math3d_core.vec3.sub(b, a)
     let mut knots: Inline[f32, 8] = [0.0f32; 8]
     knots[0] = 0.0f32
@@ -783,7 +806,11 @@ fn narrow3(a: Wide) -> math3d_core.Vec3 noalloc {
     math3d_core.vec3.new(float.narrow(a[0]), float.narrow(a[1]), float.narrow(a[2]))
 }
 
-fn distance_squared_wide(capsule: math3d_core.Capsule, box: math3d_core.Aabb, single: f32) -> f32 noalloc {
+fn distance_squared_wide(
+    capsule: math3d_core.Capsule,
+    box: math3d_core.Aabb,
+    single: f32,
+) -> f32 noalloc {
     let w = nearest_wide(capsule, box)
     // f64 rounding may leave a gap between touching shapes whose square is still large.
     let want = if float.gt(w.distance, 1.1641532182693481e-10 * w.margin) {
@@ -819,7 +846,10 @@ fn touches_wide(w: WideNearest, radius: f32, single: bool) -> bool noalloc {
 /// Coordinates may have any finite size: where their `f32` products would overflow or
 /// underflow, the minimization runs in `f64`. The result itself is a square, so a distance
 /// below about `2^-75` still gives zero and one above about `2^64` gives infinity.
-pub fn capsule_aabb_distance_squared(capsule: math3d_core.Capsule, box: math3d_core.Aabb) -> f32 noalloc {
+pub fn capsule_aabb_distance_squared(
+    capsule: math3d_core.Capsule,
+    box: math3d_core.Aabb,
+) -> f32 noalloc {
     let n = nearest_single(capsule, box)
     if in_single_range(n) {
         n.d2
@@ -1002,7 +1032,10 @@ pub fn frustum_contains_point(frustum: math3d_core.Frustum, p: math3d_core.Vec3)
 
 /// Conservative frustum-AABB culling test using the positive-vertex check per plane.
 /// Returns `false` only when `box` lies strictly outside at least one frustum plane.
-pub fn frustum_intersects_aabb(frustum: math3d_core.Frustum, box: math3d_core.Aabb) -> bool noalloc {
+pub fn frustum_intersects_aabb(
+    frustum: math3d_core.Frustum,
+    box: math3d_core.Aabb,
+) -> bool noalloc {
     plane_intersects_aabb(frustum.left, box)
         && plane_intersects_aabb(frustum.right, box)
         && plane_intersects_aabb(frustum.bottom, box)

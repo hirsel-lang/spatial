@@ -85,7 +85,12 @@ fn run_determinism_scenario() -> String {
         math3d_core.vec3.new(-1.0f32, 2.0f32, -3.0f32),
         math3d_core.vec3.unit_y(),
     )
-    let proj = math3d_core.mat4.perspective_reversed_z_rh(1.2f32, 16.0f32 / 9.0f32, 0.1f32, 250.0f32)
+    let proj = math3d_core.mat4.perspective_reversed_z_rh(
+        1.2f32,
+        16.0f32 / 9.0f32,
+        0.1f32,
+        250.0f32,
+    )
     let vp = math3d_core.mat4.mul(proj, cam_view)
     hash_mat4(mut h, vp)
     let frustum = query.frustum_from_view_proj(vp)

@@ -161,7 +161,8 @@ pub fn closest_segment_point_matches_exact_rationals() -> Result[(), String] {
 pub fn matrix_inverse_matches_exact_rationals() -> Result[(), String] {
     for line in split_text(inverses(), b'\n') {
         let f = split_text(line, b' ')
-        let inverse = math3d_core.mat4
+        let inverse = math3d_core
+            .mat4
             .inverse(math3d_core.mat4.from_cols(
             column_at(f, 1),
             column_at(f, 5),
@@ -206,7 +207,12 @@ fn row_finds_all(items: List[math3d_core.BvhItem], scale: f32) -> Result[(), Str
     for i in 0u64 .. 20 {
         let x: f32 = float.from_int(i)
         let o = math3d_core.vec3.new((x * 2.0f32 + 0.5f32) * scale, 0.5f32 * scale, -scale)
-        let hit = bvh.query_ray_closest(tree, query.ray_new(o, math3d_core.vec3.unit_z()), 0.0f32, math3d_core.INFINITY)
+        let hit = bvh.query_ray_closest(
+            tree,
+            query.ray_new(o, math3d_core.vec3.unit_z()),
+            0.0f32,
+            math3d_core.INFINITY,
+        )
         match hit {
             Some(h) => if h.id != int.narrow(i) {
                 return Error("ray \(i) hit \(h.id)")
@@ -234,7 +240,10 @@ pub fn hostile_boxes_hide_nothing_in_the_bvh() -> Result[(), String] {
 @test
 pub fn a_world_sized_box_does_not_visit_every_cell() -> Result[(), String] {
     let mut g = result.unwrap(grid.new(1.0f32))
-    let world = query.aabb_new(math3d_core.vec3.splat(-5000.0f32), math3d_core.vec3.splat(5000.0f32))
+    let world = query.aabb_new(
+        math3d_core.vec3.splat(-5000.0f32),
+        math3d_core.vec3.splat(5000.0f32),
+    )
     grid.insert(mut g, 7, world)
     grid.insert(mut g, 3, query.aabb_new(math3d_core.vec3.zero(), math3d_core.vec3.one()))
     let near = grid.query_aabb(g, query.aabb_new(math3d_core.vec3.zero(), math3d_core.vec3.one()))
@@ -244,7 +253,10 @@ pub fn a_world_sized_box_does_not_visit_every_cell() -> Result[(), String] {
     if grid.query_aabb(g, world) != [3u32, 7] {
         return Error("world query lost an item")
     }
-    let everywhere = query.aabb_new(math3d_core.vec3.splat(math3d_core.NEG_INFINITY), math3d_core.vec3.splat(math3d_core.INFINITY))
+    let everywhere = query.aabb_new(
+        math3d_core.vec3.splat(math3d_core.NEG_INFINITY),
+        math3d_core.vec3.splat(math3d_core.INFINITY),
+    )
     let right_half = query.aabb_new(
         math3d_core.vec3.new(2.0f32, math3d_core.NEG_INFINITY, math3d_core.NEG_INFINITY),
         math3d_core.vec3.splat(math3d_core.INFINITY),
@@ -255,11 +267,17 @@ pub fn a_world_sized_box_does_not_visit_every_cell() -> Result[(), String] {
     grid.insert(mut g, 9, everywhere)
     grid.insert(mut g, 11, nan_box())
     if grid.query_aabb(g, everywhere) != [3u32, 7, 9]
-        || grid.query_aabb(g, query.aabb_new(math3d_core.vec3.splat(8000.0f32), math3d_core.vec3.splat(8001.0f32)))
+        || grid.query_aabb(
+            g,
+            query.aabb_new(math3d_core.vec3.splat(8000.0f32), math3d_core.vec3.splat(8001.0f32)),
+        )
             != [9u32] {
         return Error("an infinite item was lost or a NaN one was found")
     }
-    let half_nan = math3d_core.Aabb(min: math3d_core.vec3.new(math3d_core.INFINITY - math3d_core.INFINITY, 0.0f32, 0.0f32), max: math3d_core.vec3.one())
+    let half_nan = math3d_core.Aabb(
+        min: math3d_core.vec3.new(math3d_core.INFINITY - math3d_core.INFINITY, 0.0f32, 0.0f32),
+        max: math3d_core.vec3.one(),
+    )
     if !list.is_empty(grid.query_aabb(g, nan_box()))
         || !list.is_empty(grid.query_aabb(g, half_nan)) {
         return Error("a NaN query found something")

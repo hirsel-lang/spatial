@@ -5,7 +5,11 @@ fn q_rand_f32(mut rng: std.rand.Pcg, lo: f32, hi: f32) -> f32 {
 }
 
 fn q_rand_vec3(mut rng: std.rand.Pcg, lo: f32, hi: f32) -> math3d_core.Vec3 {
-    math3d_core.vec3.new(q_rand_f32(mut rng, lo, hi), q_rand_f32(mut rng, lo, hi), q_rand_f32(mut rng, lo, hi))
+    math3d_core.vec3.new(
+        q_rand_f32(mut rng, lo, hi),
+        q_rand_f32(mut rng, lo, hi),
+        q_rand_f32(mut rng, lo, hi),
+    )
 }
 
 fn q_rand_aabb(mut rng: std.rand.Pcg, center_bound: f32, max_extent: f32) -> math3d_core.Aabb {
@@ -14,7 +18,12 @@ fn q_rand_aabb(mut rng: std.rand.Pcg, center_bound: f32, max_extent: f32) -> mat
     query.aabb_from_center_half_extents(c, h)
 }
 
-fn scalar_ray_aabb_oracle(ray: math3d_core.Ray, box: math3d_core.Aabb, t_min: f32, t_max: f32) -> Option[math3d_core.RayAabbHit] {
+fn scalar_ray_aabb_oracle(
+    ray: math3d_core.Ray,
+    box: math3d_core.Aabb,
+    t_min: f32,
+    t_max: f32,
+) -> Option[math3d_core.RayAabbHit] {
     if !float.le(t_min, t_max) {
         return None
     }
@@ -92,7 +101,10 @@ pub fn ray_aabb_matches_scalar_oracle_and_edge_cases() -> Result[(), String] {
     // Origin exactly on box boundary with zero direction must hit.
     let unit = query.aabb_new(math3d_core.vec3.zero(), math3d_core.vec3.one())
     if let None = query.ray_aabb(
-        query.ray_new(math3d_core.vec3.new(0.0f32, 0.5f32, -2.0f32), math3d_core.vec3.new(0.0f32, 0.0f32, 1.0f32)),
+        query.ray_new(
+            math3d_core.vec3.new(0.0f32, 0.5f32, -2.0f32),
+            math3d_core.vec3.new(0.0f32, 0.0f32, 1.0f32),
+        ),
         unit,
         0.0f32,
         10.0f32,
@@ -103,7 +115,10 @@ pub fn ray_aabb_matches_scalar_oracle_and_edge_cases() -> Result[(), String] {
     if let Some(
         _,
     ) = query.ray_aabb(
-        query.ray_new(math3d_core.vec3.new(std.float.NAN_F32, 0.5f32, 0.5f32), math3d_core.vec3.unit_x()),
+        query.ray_new(
+            math3d_core.vec3.new(std.float.NAN_F32, 0.5f32, 0.5f32),
+            math3d_core.vec3.unit_x(),
+        ),
         unit,
         0.0f32,
         10.0f32,
@@ -120,11 +135,24 @@ pub fn ray_aabb_matches_scalar_oracle_and_edge_cases() -> Result[(), String] {
             }
         }
         let min = math3d_core.vec3.new(side(1), side(2), side(4))
-        let empty = math3d_core.Aabb(min: min, max: math3d_core.vec3.new(-side(1), -side(2), -side(4)))
-        for dir in [math3d_core.vec3.one(), math3d_core.vec3.unit_x(), math3d_core.vec3.unit_y(), math3d_core.vec3.unit_z()] {
+        let empty = math3d_core.Aabb(
+            min: min,
+            max: math3d_core.vec3.new(-side(1), -side(2), -side(4)),
+        )
+        for dir in [
+            math3d_core.vec3.one(),
+            math3d_core.vec3.unit_x(),
+            math3d_core.vec3.unit_y(),
+            math3d_core.vec3.unit_z(),
+        ] {
             if let Some(
                 _,
-            ) = query.ray_aabb(query.ray_new(math3d_core.vec3.zero(), dir), empty, 0.0f32, 100.0f32) {
+            ) = query.ray_aabb(
+                query.ray_new(math3d_core.vec3.zero(), dir),
+                empty,
+                0.0f32,
+                100.0f32,
+            ) {
                 return Error("a ray hit an empty box")
             }
         }
@@ -153,7 +181,12 @@ pub fn aabb_overlaps_matches_scalar_oracle() -> Result[(), String] {
     Ok(())
 }
 
-fn brute_ray_capsule_oracle(ray: math3d_core.Ray, cap: math3d_core.Capsule, t_min: f32, t_max: f32) -> Option[f32] {
+fn brute_ray_capsule_oracle(
+    ray: math3d_core.Ray,
+    cap: math3d_core.Capsule,
+    t_min: f32,
+    t_max: f32,
+) -> Option[f32] {
     let steps: u64 = 1000
     let r2 = cap.radius * cap.radius
     let dt = (t_max - t_min) / 1000.0f32
@@ -210,7 +243,11 @@ pub fn ray_capsule_matches_bruteforce_oracle() -> Result[(), String] {
     Ok(())
 }
 
-fn brute_segment_aabb_dist_sq(a: math3d_core.Vec3, b: math3d_core.Vec3, box: math3d_core.Aabb) -> f32 {
+fn brute_segment_aabb_dist_sq(
+    a: math3d_core.Vec3,
+    b: math3d_core.Vec3,
+    box: math3d_core.Aabb,
+) -> f32 {
     let mut best = math3d_core.INFINITY
     for i in 0u64 ..= 512 {
         let i_f: f32 = float.from_int(i)
@@ -279,7 +316,12 @@ pub fn frustum_extraction_and_culling_match_clip_space_oracle() -> Result[(), St
         math3d_core.vec3.new(0.0f32, 0.0f32, 0.0f32),
         math3d_core.vec3.unit_y(),
     )
-    let proj = math3d_core.mat4.perspective_reversed_z_rh(math3d_core.FRAC_PI_2, 16.0f32 / 9.0f32, 0.5f32, 40.0f32)
+    let proj = math3d_core.mat4.perspective_reversed_z_rh(
+        math3d_core.FRAC_PI_2,
+        16.0f32 / 9.0f32,
+        0.5f32,
+        40.0f32,
+    )
     let vp = math3d_core.mat4.mul(proj, cam_view)
     let frustum = query.frustum_from_view_proj(vp)
     let mut rng = std.rand.new(0x42220105u64, 0x9999aaaau64)

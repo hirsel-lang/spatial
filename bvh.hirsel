@@ -464,7 +464,14 @@ fn at(v: F4, i: u64) -> f32 noalloc {
 }
 
 /// Collects the keys of the items the ray hits, or only of the closest one.
-fn ray_keys(bvh: Bvh, ray: math3d_core.Ray, t_min: f32, t_max: f32, closest: bool, mut keys: List[u64]) {
+fn ray_keys(
+    bvh: Bvh,
+    ray: math3d_core.Ray,
+    t_min: f32,
+    t_max: f32,
+    closest: bool,
+    mut keys: List[u64],
+) {
     let o = corner(ray.origin)
     let d = corner(ray.dir)
     if !float.le(t_min, t_max) || simd.any(simd.is_nan(o) | simd.is_nan(d)) {
@@ -625,7 +632,12 @@ pub fn query_ray_closest(
 }
 
 /// Returns all ray hits in `[t_min, t_max]` sorted by `(float.total_order(t), id)`.
-pub fn query_ray_all(bvh: Bvh, ray: math3d_core.Ray, t_min: f32, t_max: f32) -> List[math3d_core.RayHit] {
+pub fn query_ray_all(
+    bvh: Bvh,
+    ray: math3d_core.Ray,
+    t_min: f32,
+    t_max: f32,
+) -> List[math3d_core.RayHit] {
     let mut keys: List[u64] = list.new()
     ray_keys(bvh, ray, t_min, t_max, false, mut keys)
     list.sort_ordered(mut keys)

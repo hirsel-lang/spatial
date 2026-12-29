@@ -131,7 +131,13 @@ pub fn bounds(tree: Tree, h: Handle) -> Option[math3d_core.Aabb] noalloc {
     None
 }
 
-fn set_box(mut tree: Tree, node: u64, lane: u64, lo: math3d_core.Vec3, hi: math3d_core.Vec3) noalloc {
+fn set_box(
+    mut tree: Tree,
+    node: u64,
+    lane: u64,
+    lo: math3d_core.Vec3,
+    hi: math3d_core.Vec3,
+) noalloc {
     tree.nodes[node].box[lane] = lo.x
     tree.nodes[node].box[lane + 4] = lo.y
     tree.nodes[node].box[lane + 8] = lo.z
@@ -383,7 +389,10 @@ pub fn update(mut tree: Tree, h: Handle, box: math3d_core.Aabb) -> Result[(), Er
 }
 
 /// Insert or move a batch and refit once. Invalid input changes nothing. Last write wins.
-pub fn set_many(mut tree: Tree, items: View[List[math3d_core.BvhItem]]) -> Result[(), Error] noalloc {
+pub fn set_many(
+    mut tree: Tree,
+    items: View[List[math3d_core.BvhItem]],
+) -> Result[(), Error] noalloc {
     let count = list.len(items)
     if count == 0 {
         return Ok(())

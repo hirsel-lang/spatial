@@ -118,8 +118,16 @@ fn cell_box(cx: i32, cz: i32, lo: Inline[i32, 3], hi: Inline[i32, 3]) -> math3d_
     let x = cx * SIDE
     let z = cz * SIDE
     math3d_core.Aabb(
-        min: math3d_core.vec3.new(float.from_int(x + lo[0]), float.from_int(lo[1]), float.from_int(z + lo[2])),
-        max: math3d_core.vec3.new(float.from_int(x + hi[0]), float.from_int(hi[1]), float.from_int(z + hi[2])),
+        min: math3d_core.vec3.new(
+            float.from_int(x + lo[0]),
+            float.from_int(lo[1]),
+            float.from_int(z + lo[2]),
+        ),
+        max: math3d_core.vec3.new(
+            float.from_int(x + hi[0]),
+            float.from_int(hi[1]),
+            float.from_int(z + hi[2]),
+        ),
     )
 }
 
