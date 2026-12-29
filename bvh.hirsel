@@ -548,28 +548,27 @@ fn ray_keys(bvh: Bvh, ray: math3d_core.Ray, t_min: f32, t_max: f32, closest: boo
             continue
         }
         if b.leaf {
-            // This maximum also puts 0.0 above -0.0.
-            let exact = simd.max(simd.max(simd.max(near_x, near_y), near_z), start)
-            let ts: Inline[
-                f32,
-                4,
-            ] = [
-                simd.extract(exact, 0),
-                simd.extract(exact, 1),
-                simd.extract(exact, 2),
-                simd.extract(exact, 3),
-            ]
-            while hit != 0 {
-                let i: u64 = int.widen(int.trailing_zeros(hit))
-                hit &= hit - 1
-                let t = ts[i]
-                let found = hit_key(t, b.refs[i])
+            // Recheck each leaf with the scalar-oracle slab routine. The SIMD node
+            // bounds only determine which leaves to visit. This keeps zero-direction
+            // planes and signed infinities identical to the public ray_aabb contract.
+            for i in 0u64 .. 4 {
+                if (b.live & (1u32 << int.narrow(i))) == 0u32 {
+                    continue
+                }
+                let box = math3d_core.Aabb(
+                    min: math3d_core.Vec3(x: at(b.min_x, i), y: at(b.min_y, i), z: at(b.min_z, i)),
+                    max: math3d_core.Vec3(x: at(b.max_x, i), y: at(b.max_y, i), z: at(b.max_z, i)),
+                )
+                let Some(exact) = query.ray_aabb(ray, box, t_min, t_max) else {
+                    continue
+                }
+                let found = hit_key(exact.t_min, b.refs[i])
                 if !closest {
                     list.push(mut keys, found)
                 } else if found < best {
                     best = found
-                    until = simd.splat(t)
-                    cut = hit_key(t + 0.0f32, 0xffffffff)
+                    until = simd.splat(exact.t_min)
+                    cut = hit_key(exact.t_min + 0.0f32, 0xffffffff)
                 }
             }
         } else {
