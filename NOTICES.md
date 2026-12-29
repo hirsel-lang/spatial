@@ -1,9 +1,16 @@
 # Third-party notices
 
-`hirsel.ai/spatial` includes code derived from the following third-party software and algorithms:
+The original Hirsel source in `hirsel.ai/spatial` is licensed under the MIT license.
 
-| Component | Source & License | Where |
-|---|---|---|
-| Conservative CPU occlusion culling & masked depth buffer | Derived from Intel's Masked Software Occlusion Culling, Copyright 2017 Intel Corporation, licensed under the Apache License, Version 2.0 (see [LICENSE-MASKED-OCCLUSION](LICENSE-MASKED-OCCLUSION)). Rewritten in Hirsel with per-vertex transform, front-face gathering, eight-wide setup, integer edge stepping, and per-tile farthest depth. | `occlusion.hirsel`, `hiz.hirsel` |
-| Frustum plane extraction | Gribb & Hartmann (2001), *Fast Extraction of Viewing Frustum Planes from the World-View-Projection Matrix* | `query.hirsel` |
-| Binned SAH four-wide BVH | Wald (2007), *On Fast Construction of SAH-based Bounding Volume Hierarchies* | `bvh.hirsel` |
+## Intel Masked Software Occlusion Culling
+
+- **Upstream:** https://github.com/GameTechDev/MaskedOcclusionCulling
+- **Revision:** `1fd7974456cffa481a1a534328a1d02523d19ce8`
+- **Files:** `occlusion.hirsel`, `hiz.hirsel`
+- **Status:** Changed — rewritten and adapted in Hirsel with per-vertex transform, front-face gathering, eight-wide setup, integer edge stepping, and per-tile farthest depth. Upstream has no `NOTICE` file.
+- **License:** Apache-2.0 — full upstream license text in [`LICENSE-MASKED-OCCLUSION`](LICENSE-MASKED-OCCLUSION).
+
+## Academic references (no third-party code)
+
+- Frustum plane extraction (`query.hirsel`): Gribb & Hartmann (2001), *Fast Extraction of Viewing Frustum Planes from the World-View-Projection Matrix*.
+- Binned SAH four-wide BVH (`bvh.hirsel`): Wald (2007), *On Fast Construction of SAH-based Bounding Volume Hierarchies*.

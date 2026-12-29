@@ -2,6 +2,7 @@ pkg_v1.Package(
     name: "hirsel.ai/spatial",
     version: "1.0.0",
     min_hirsel: "0.6.0",
+    license: Some("MIT AND Apache-2.0"),
     description: Some("Pure deterministic spatial queries, static and dynamic BVH, grids, Hi-Z and CPU occlusion."),
     topics: Some(["spatial", "bvh", "occlusion", "hiz", "geometry"]),
     charge: ChargeV1,
@@ -13,6 +14,7 @@ pkg_v1.Package(
         ("occlusion.hirsel", "occlusion"),
         ("hiz.hirsel", "occlusion"),
     ],
+    assets: Some(["LICENSE-MASKED-OCCLUSION", "NOTICES.md"]),
     dependencies: [
         ("std", Toolchain(package: "std", major: 1, authority: [])),
         (
