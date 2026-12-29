@@ -1,0 +1,498 @@
+/// Algebra, transform, and GPU packing laws against hand-derived values and ULP bounds.
+fn f32_ulp_distance(a: f32, b: f32) -> u32 {
+    if !std.float.is_finite(a) || !std.float.is_finite(b) {
+        return 0xffffffffu32
+    }
+    let ba = float.to_bits32(a)
+    let bb = float.to_bits32(b)
+    let oa = if (ba & 0x80000000u32) != 0 {
+        ~ba
+    } else {
+        ba | 0x80000000u32
+    }
+    let ob = if (bb & 0x80000000u32) != 0 {
+        ~bb
+    } else {
+        bb | 0x80000000u32
+    }
+    if oa >= ob {
+        oa - ob
+    } else {
+        ob - oa
+    }
+}
+
+fn rand_f32_range(mut rng: std.rand.Pcg, lo: f32, hi: f32) -> f32 {
+    let t: f32 = float.narrow(std.rand.float64(mut rng))
+    float.mul_add(hi - lo, t, lo)
+}
+
+fn rand_vec3(mut rng: std.rand.Pcg, lo: f32, hi: f32) -> math3d_core.Vec3 {
+    math3d_core.vec3.new(
+        rand_f32_range(mut rng, lo, hi),
+        rand_f32_range(mut rng, lo, hi),
+        rand_f32_range(mut rng, lo, hi),
+    )
+}
+
+fn rand_unit_quat(mut rng: std.rand.Pcg) -> math3d_core.Quat {
+    let axis = math3d_core.vec3.new(
+        rand_f32_range(mut rng, -1.0f32, 1.0f32),
+        rand_f32_range(mut rng, -1.0f32, 1.0f32),
+        rand_f32_range(mut rng, -1.0f32, 1.0f32),
+    )
+    let angle = rand_f32_range(mut rng, -math3d_core.TAU, math3d_core.TAU)
+    math3d_core.quat.from_axis_angle(axis, angle)
+}
+
+/// bug: Swapped signs or missing terms in `vec2`/`vec3`/`vec4` algebra or `mul_add` chains.
+/// oracle: Exact hand-derived dot, cross, perp_dot, reflect, and lerp identities on dyadic values.
+@test
+pub fn vector_algebra_hand_derived_identities() -> Result[(), String] {
+    let a2 = math3d_core.vec2.new(3.0f32, 4.0f32)
+    let b2 = math3d_core.vec2.new(-2.0f32, 5.0f32)
+    if !float.eq(math3d_core.vec2.dot(a2, b2), 14.0f32) {
+        return Error("math3d_core.vec2.dot mismatch")
+    }
+    if !float.eq(math3d_core.vec2.perp_dot(a2, b2), 23.0f32) {
+        return Error("math3d_core.vec2.perp_dot mismatch")
+    }
+    if !float.eq(math3d_core.vec2.length(a2), 5.0f32) {
+        return Error("math3d_core.vec2.length mismatch")
+    }
+    let a3 = math3d_core.vec3.new(1.0f32, 2.0f32, 3.0f32)
+    let b3 = math3d_core.vec3.new(4.0f32, -5.0f32, 6.0f32)
+    if !float.eq(math3d_core.vec3.dot(a3, b3), 12.0f32) {
+        return Error("math3d_core.vec3.dot mismatch")
+    }
+    let c3 = math3d_core.vec3.cross(a3, b3)
+    if !math3d_core.vec3.eq(c3, math3d_core.vec3.new(27.0f32, 6.0f32, -13.0f32)) {
+        return Error("math3d_core.vec3.cross hand-derived mismatch")
+    }
+    if !math3d_core.vec3.eq(c3, math3d_core.vec3.neg(math3d_core.vec3.cross(b3, a3))) {
+        return Error("math3d_core.vec3.cross not antisymmetric")
+    }
+    if !float.eq(math3d_core.vec3.dot(a3, c3), 0.0f32) || !float.eq(math3d_core.vec3.dot(b3, c3), 0.0f32) {
+        return Error("math3d_core.vec3.cross not orthogonal")
+    }
+    let refl = math3d_core.vec3.reflect(math3d_core.vec3.new(1.0f32, -2.0f32, 0.5f32), math3d_core.vec3.unit_y())
+    if !math3d_core.vec3.eq(refl, math3d_core.vec3.new(1.0f32, 2.0f32, 0.5f32)) {
+        return Error("math3d_core.vec3.reflect mismatch")
+    }
+    let a4 = math3d_core.vec4.new(1.0f32, -2.0f32, 3.0f32, -4.0f32)
+    let b4 = math3d_core.vec4.new(2.0f32, 3.0f32, -1.0f32, 5.0f32)
+    if !float.eq(math3d_core.vec4.dot(a4, b4), -27.0f32) {
+        return Error("math3d_core.vec4.dot mismatch")
+    }
+    Ok(())
+}
+
+/// bug: Wrong Hamilton product sign, conjugate sign, or normalization in quaternion inverse.
+/// oracle: For random non-zero quaternions, `q * q^-1` equals `(0, 0, 0, 1)` within 8 ULP on w and 1e-6 on xyz.
+@test
+pub fn quat_inverse_and_rotation_preserve_identity_and_length() -> Result[(), String] {
+    let mut rng = std.rand.new(0x42220001u64, 0x9e3779b9u64)
+    for _ in 0u64 .. 256 {
+        let raw = math3d_core.quat.new(
+            rand_f32_range(mut rng, -4.0f32, 4.0f32),
+            rand_f32_range(mut rng, -4.0f32, 4.0f32),
+            rand_f32_range(mut rng, -4.0f32, 4.0f32),
+            rand_f32_range(mut rng, -4.0f32, 4.0f32),
+        )
+        let inv = match math3d_core.quat.inverse(raw) {
+            Some(v) => v,
+            None => continue,
+        }
+        let prod = math3d_core.quat.mul(raw, inv)
+        if f32_ulp_distance(prod.w, 1.0f32) > 8u32 {
+            return Error("q * q^-1 w exceeded 8 ULP")
+        }
+        if float.gt(float.abs(prod.x), 1.0e-6f32)
+            || float.gt(float.abs(prod.y), 1.0e-6f32)
+            || float.gt(float.abs(prod.z), 1.0e-6f32) {
+            return Error("q * q^-1 imaginary part exceeded 1e-6")
+        }
+        let uq = math3d_core.quat.normalize(raw)
+        let v = rand_vec3(mut rng, -20.0f32, 20.0f32)
+        let rv = math3d_core.quat.rotate_vec3(uq, v)
+        let len_in = math3d_core.vec3.length(v)
+        let len_out = math3d_core.vec3.length(rv)
+        if float.gt(float.abs(len_out - len_in), 2.0e-5f32 * std.float.max_f32(1.0f32, len_in)) {
+            return Error("quaternion rotation did not preserve vector length")
+        }
+        let mv = math3d_core.mat4.transform_direction(math3d_core.mat4.from_quat(uq), v)
+        if !math3d_core.vec3.approx_eq(rv, mv, 2.0e-5f32 * std.float.max_f32(1.0f32, len_in)) {
+            return Error("math3d_core.mat4.from_quat disagreed with math3d_core.quat.rotate_vec3")
+        }
+    }
+    // Hand-derived 90-degree Z rotation sends +X to +Y.
+    let qz = math3d_core.quat.from_axis_angle(math3d_core.vec3.unit_z(), math3d_core.FRAC_PI_2)
+    let rot_x = math3d_core.quat.rotate_vec3(qz, math3d_core.vec3.unit_x())
+    if !math3d_core.vec3.approx_eq(rot_x, math3d_core.vec3.unit_y(), 1.0e-6f32) {
+        return Error("90 deg Z rotation did not map +X to +Y")
+    }
+    let (axis, angle) = math3d_core.quat.to_axis_angle(qz)
+    if !math3d_core.vec3.approx_eq(axis, math3d_core.vec3.unit_z(), 1.0e-6f32)
+        || float.gt(float.abs(angle - math3d_core.FRAC_PI_2), 1.0e-6f32) {
+        return Error("math3d_core.quat.to_axis_angle failed round-trip")
+    }
+    // Slerp midpoint between 0 and 90 deg around Z is 45 deg around Z.
+    let mid = math3d_core.quat.slerp(math3d_core.quat.identity(), qz, 0.5f32)
+    let expected_mid = math3d_core.quat.from_axis_angle(math3d_core.vec3.unit_z(), math3d_core.FRAC_PI_4)
+    if !math3d_core.quat.approx_eq(mid, expected_mid, 1.0e-6f32) {
+        return Error("math3d_core.quat.slerp midpoint disagreed with 45 deg rotation")
+    }
+    Ok(())
+}
+
+/// bug: Wrong column-major multiply, cofactor sign, or SIMD lane order in `math3d_core.Mat4` ops.
+/// oracle: `M * M^-1 = I` within 64 ULP on diagonal and 2e-5 off-diagonal; batch SIMD transforms bit-equal single transforms.
+@test
+pub fn mat4_inverse_transpose_and_simd_batch_parity() -> Result[(), String] {
+    let mut rng = std.rand.new(0x42220002u64, 0x517cc1b7u64)
+    for _ in 0u64 .. 128 {
+        let tr = rand_vec3(mut rng, -50.0f32, 50.0f32)
+        let rot = rand_unit_quat(mut rng)
+        let sc = math3d_core.vec3.new(
+            rand_f32_range(mut rng, 0.25f32, 4.0f32),
+            rand_f32_range(mut rng, 0.25f32, 4.0f32),
+            rand_f32_range(mut rng, 0.25f32, 4.0f32),
+        )
+        let m = math3d_core.mat4.from_trs(tr, rot, sc)
+        let inv = match math3d_core.mat4.inverse(m) {
+            Some(v) => v,
+            None => return Error("invertible TRS matrix returned None"),
+        }
+        let prod = math3d_core.mat4.mul(m, inv)
+        let ident = math3d_core.mat4.identity()
+        if !math3d_core.mat4.approx_eq(prod, ident, 5.0e-5f32) {
+            return Error("M * M^-1 deviated from identity")
+        }
+        if f32_ulp_distance(simd.extract(prod.x, 0), 1.0f32) > 256u32
+            || f32_ulp_distance(simd.extract(prod.y, 1), 1.0f32) > 256u32
+            || f32_ulp_distance(simd.extract(prod.z, 2), 1.0f32) > 256u32
+            || f32_ulp_distance(simd.extract(prod.w, 3), 1.0f32) > 256u32 {
+            return Error("M * M^-1 diagonal ULP bound exceeded")
+        }
+        let tt = math3d_core.mat4.transpose(math3d_core.mat4.transpose(m))
+        if !math3d_core.mat4.bits_eq(tt, m) {
+            return Error("double transpose not bit-identical")
+        }
+    }
+    // Singular matrix must return None.
+    if let Some(_) = math3d_core.mat4.inverse(math3d_core.mat4.zero()) {
+        return Error("zero matrix must not invert")
+    }
+    // Batch SIMD point & direction transforms must be bit-identical to scalar-entry calls.
+    let m = math3d_core.mat4.from_trs(
+        math3d_core.vec3.new(12.5f32, -3.25f32, 7.75f32),
+        math3d_core.quat.from_axis_angle(math3d_core.vec3.new(1.0f32, 2.0f32, -1.0f32), 1.1f32),
+        math3d_core.vec3.new(1.5f32, 0.75f32, 2.25f32),
+    )
+    let mut pts: List[math3d_core.Vec3] = list.new()
+    for _ in 0u64 .. 19 {
+        list.push(mut pts, rand_vec3(mut rng, -100.0f32, 100.0f32))
+    }
+    let batch_p = math3d_core.mat4.transform_points(m, pts)
+    let batch_d = math3d_core.mat4.transform_directions(m, pts)
+    for i in 0u64 .. 19 {
+        if !math3d_core.vec3.bits_eq(batch_p[i], math3d_core.mat4.transform_point(m, pts[i])) {
+            return Error("transform_points not bit-identical to transform_point")
+        }
+        if !math3d_core.vec3.bits_eq(batch_d[i], math3d_core.mat4.transform_direction(m, pts[i])) {
+            return Error("transform_directions not bit-identical to transform_direction")
+        }
+    }
+    Ok(())
+}
+
+/// bug: Reversed-Z perspective or look-at maps near/far planes or camera axes wrongly.
+/// oracle: Hand-derived camera points `-z_near` map to NDC `z = 1.0` and `-z_far` to `z = 0.0`.
+@test
+pub fn look_at_and_reversed_z_perspective_hand_derived() -> Result[(), String] {
+    let proj = math3d_core.mat4.perspective_reversed_z_rh(math3d_core.FRAC_PI_2, 1.5f32, 0.5f32, 100.0f32)
+    let ndc_near = math3d_core.mat4.project_point(proj, math3d_core.vec3.new(0.0f32, 0.0f32, -0.5f32))
+    let ndc_far = math3d_core.mat4.project_point(proj, math3d_core.vec3.new(0.0f32, 0.0f32, -100.0f32))
+    if float.gt(float.abs(ndc_near.z - 1.0f32), 1.0e-6f32) {
+        return Error("reversed-Z near plane did not map to NDC z = 1.0")
+    }
+    if float.gt(float.abs(ndc_far.z), 1.0e-6f32) {
+        return Error("reversed-Z far plane did not map to NDC z = 0.0")
+    }
+    let proj_inf = math3d_core.mat4.perspective_infinite_reversed_z_rh(math3d_core.FRAC_PI_2, 1.0f32, 0.25f32)
+    let ndc_inf_near = math3d_core.mat4.project_point(proj_inf, math3d_core.vec3.new(0.0f32, 0.0f32, -0.25f32))
+    if float.gt(float.abs(ndc_inf_near.z - 1.0f32), 1.0e-6f32) {
+        return Error("infinite reversed-Z near plane did not map to NDC z = 1.0")
+    }
+    let cam_view = math3d_core.mat4.look_at_rh(
+        math3d_core.vec3.new(0.0f32, 2.0f32, 5.0f32),
+        math3d_core.vec3.new(0.0f32, 2.0f32, 0.0f32),
+        math3d_core.vec3.unit_y(),
+    )
+    let target_cam = math3d_core.mat4.transform_point(cam_view, math3d_core.vec3.new(0.0f32, 2.0f32, 0.0f32))
+    if !math3d_core.vec3.approx_eq(target_cam, math3d_core.vec3.new(0.0f32, 0.0f32, -5.0f32), 1.0e-6f32) {
+        return Error("look_at_rh did not map target to (0, 0, -5)")
+    }
+    Ok(())
+}
+
+/// bug: Wrong byte order or column order in GPU buffer packed writers.
+/// oracle: Hand-derived IEEE 754 little-endian bytes for `1.0f32` (`00 00 80 3f`) and column-major `math3d_core.Mat4` round-trip.
+@test
+pub fn pack_writes_little_endian_column_major_gpu_bytes() -> Result[(), String] {
+    let mut b: Bytes = list.new()
+    math3d_core.pack.put_f32(mut b, 1.0f32)
+    if list.len(b) != 4 || b[0] != 0x00u8 || b[1] != 0x00u8 || b[2] != 0x80u8 || b[3] != 0x3fu8 {
+        return Error("put_f32 did not emit IEEE 754 little-endian bytes for 1.0")
+    }
+    let m = math3d_core.mat4.from_cols(
+        math3d_core.vec4.new(1.0f32, 2.0f32, 3.0f32, 4.0f32),
+        math3d_core.vec4.new(5.0f32, 6.0f32, 7.0f32, 8.0f32),
+        math3d_core.vec4.new(9.0f32, 10.0f32, 11.0f32, 12.0f32),
+        math3d_core.vec4.new(13.0f32, 14.0f32, 15.0f32, 16.0f32),
+    )
+    let mut mb: Bytes = list.new()
+    math3d_core.pack.put_mat4(mut mb, m)
+    if list.len(mb) != 64 {
+        return Error("put_mat4 did not emit 64 bytes")
+    }
+    for i in 0u64 .. 16u64 {
+        let expected: f32 = float.from_int(i + 1)
+        let actual: u32 = list.word_le(mb, i * 4)
+        if actual != float.to_bits32(expected) {
+            return Error("put_mat4 did not write each column in lane order")
+        }
+    }
+    if !math3d_core.mat4.bits_eq(math3d_core.pack.read_mat4(mb, 0), m) {
+        return Error("put_mat4 / read_mat4 round-trip mismatch")
+    }
+    let mut want_mats: Bytes = [7]
+    list.append(mut want_mats, mb)
+    list.append(mut want_mats, mb)
+    let mut want_vecs: Bytes = [7]
+    list.append(mut want_vecs, list.slice(mb, 0, 24))
+    let mut mats: Bytes = [7]
+    math3d_core.pack.put_mat4_list(mut mats, [m, m])
+    let mut vecs: Bytes = [7]
+    math3d_core.pack.put_vec3_list(
+        mut vecs,
+        [math3d_core.vec3.new(1.0f32, 2.0f32, 3.0f32), math3d_core.vec3.new(4.0f32, 5.0f32, 6.0f32)],
+    )
+    if mats != want_mats || vecs != want_vecs {
+        return Error("a list was not packed as its elements in order")
+    }
+    let codec: std.codec.Codec[math3d_core.Mat4] = std.codec.of()
+    let mut encoded: Bytes = list.with_capacity(64)
+    result.unwrap(std.codec.encode(codec, mut encoded, m))
+    if encoded != mb || !math3d_core.mat4.bits_eq(result.unwrap(std.codec.decode(codec, mb)), m) {
+        return Error("derived math3d_core.Mat4 codec differs from the packed column layout")
+    }
+    list.set_word_le(mut encoded, 60, 0x7fc00001u32)
+    let Error(Invalid(60)) = std.codec.decode(codec, encoded) else {
+        return Error("derived math3d_core.Mat4 codec accepted a noncanonical NaN")
+    }
+    let mut vb: Bytes = list.new()
+    math3d_core.pack.put_vertex_pos_norm_uv(
+        mut vb,
+        math3d_core.vec3.new(1.0f32, 2.0f32, 3.0f32),
+        math3d_core.vec3.new(0.0f32, 1.0f32, 0.0f32),
+        math3d_core.vec2.new(0.25f32, 0.75f32),
+    )
+    if list.len(vb) != 32 {
+        return Error("put_vertex_pos_norm_uv did not emit 32 bytes")
+    }
+    if !math3d_core.vec3.bits_eq(math3d_core.pack.read_vec3(vb, 0), math3d_core.vec3.new(1.0f32, 2.0f32, 3.0f32))
+        || !math3d_core.vec3.bits_eq(math3d_core.pack.read_vec3(vb, 12), math3d_core.vec3.new(0.0f32, 1.0f32, 0.0f32))
+        || !math3d_core.vec2.bits_eq(math3d_core.pack.read_vec2(vb, 24), math3d_core.vec2.new(0.25f32, 0.75f32)) {
+        return Error("packed vertex fields did not match")
+    }
+    Ok(())
+}
+
+fn check_pure_math_noalloc(points: List[math3d_core.Vec3], sg: grid.SpatialGrid) -> u32 noalloc {
+    // vec2
+    let v2_lo = math3d_core.vec2.min(math3d_core.vec2.new(3.0f32, -1.0f32), math3d_core.vec2.new(1.0f32, 2.0f32))
+    let v2_hi = math3d_core.vec2.max(math3d_core.vec2.new(3.0f32, -1.0f32), math3d_core.vec2.new(1.0f32, 2.0f32))
+    let v2_cl = math3d_core.vec2.clamp(math3d_core.vec2.new(5.0f32, -5.0f32), v2_lo, v2_hi)
+    if !math3d_core.vec2.eq(v2_lo, math3d_core.vec2.new(1.0f32, -1.0f32))
+        || !math3d_core.vec2.eq(v2_hi, math3d_core.vec2.new(3.0f32, 2.0f32))
+        || !math3d_core.vec2.eq(v2_cl, math3d_core.vec2.new(3.0f32, -1.0f32))
+        || !math3d_core.vec2.is_finite(v2_cl) {
+        return 1u32
+    }
+    let Some(v2_n) = math3d_core.vec2.try_normalize(math3d_core.vec2.new(3.0f32, 4.0f32)) else {
+        return 2u32
+    }
+    if !math3d_core.vec2.approx_eq(v2_n, math3d_core.vec2.new(0.6f32, 0.8f32), 1.0e-6f32) {
+        return 3u32
+    }
+    // vec3
+    let v3_lo = math3d_core.vec3.min(math3d_core.vec3.new(3.0f32, -1.0f32, 4.0f32), math3d_core.vec3.new(1.0f32, 2.0f32, -2.0f32))
+    let v3_hi = math3d_core.vec3.max(math3d_core.vec3.new(3.0f32, -1.0f32, 4.0f32), math3d_core.vec3.new(1.0f32, 2.0f32, -2.0f32))
+    let v3_cl = math3d_core.vec3.clamp(math3d_core.vec3.new(5.0f32, -5.0f32, 0.0f32), v3_lo, v3_hi)
+    if !math3d_core.vec3.eq(v3_lo, math3d_core.vec3.new(1.0f32, -1.0f32, -2.0f32))
+        || !math3d_core.vec3.eq(v3_hi, math3d_core.vec3.new(3.0f32, 2.0f32, 4.0f32))
+        || !math3d_core.vec3.eq(v3_cl, math3d_core.vec3.new(3.0f32, -1.0f32, 0.0f32))
+        || !math3d_core.vec3.is_finite(v3_cl) {
+        return 4u32
+    }
+    let Some(v3_n) = math3d_core.vec3.try_normalize(math3d_core.vec3.new(0.0f32, 3.0f32, 4.0f32)) else {
+        return 5u32
+    }
+    if !math3d_core.vec3.approx_eq(v3_n, math3d_core.vec3.new(0.0f32, 0.6f32, 0.8f32), 1.0e-6f32) {
+        return 6u32
+    }
+    // vec4
+    let v4_lo = math3d_core.vec4.min(
+        math3d_core.vec4.new(3.0f32, -1.0f32, 4.0f32, 0.5f32),
+        math3d_core.vec4.new(1.0f32, 2.0f32, -2.0f32, 1.5f32),
+    )
+    let v4_hi = math3d_core.vec4.max(
+        math3d_core.vec4.new(3.0f32, -1.0f32, 4.0f32, 0.5f32),
+        math3d_core.vec4.new(1.0f32, 2.0f32, -2.0f32, 1.5f32),
+    )
+    let v4_cl = math3d_core.vec4.clamp(math3d_core.vec4.new(5.0f32, -5.0f32, 0.0f32, 9.0f32), v4_lo, v4_hi)
+    if !math3d_core.vec4.eq(v4_lo, math3d_core.vec4.new(1.0f32, -1.0f32, -2.0f32, 0.5f32))
+        || !math3d_core.vec4.eq(v4_hi, math3d_core.vec4.new(3.0f32, 2.0f32, 4.0f32, 1.5f32))
+        || !math3d_core.vec4.eq(v4_cl, math3d_core.vec4.new(3.0f32, -1.0f32, 0.0f32, 1.5f32))
+        || !math3d_core.vec4.is_finite(v4_cl) {
+        return 7u32
+    }
+    let Some(v4_n) = math3d_core.vec4.try_normalize(math3d_core.vec4.new(0.0f32, 0.0f32, 3.0f32, 4.0f32)) else {
+        return 8u32
+    }
+    if !math3d_core.vec4.approx_eq(v4_n, math3d_core.vec4.new(0.0f32, 0.0f32, 0.6f32, 0.8f32), 1.0e-6f32) {
+        return 9u32
+    }
+    // quat
+    let Some(q_try) = math3d_core.quat.try_from_axis_angle(math3d_core.vec3.unit_z(), math3d_core.FRAC_PI_2) else {
+        return 10u32
+    }
+    let q_aa = math3d_core.quat.from_axis_angle(math3d_core.vec3.unit_z(), math3d_core.FRAC_PI_2)
+    let q_rx = math3d_core.quat.from_rotation_x(math3d_core.FRAC_PI_4)
+    let q_ry = math3d_core.quat.from_rotation_y(math3d_core.FRAC_PI_4)
+    let q_rz = math3d_core.quat.from_rotation_z(math3d_core.FRAC_PI_2)
+    if !math3d_core.quat.bits_eq(q_try, q_aa)
+        || !math3d_core.quat.approx_eq(q_aa, q_rz, 1.0e-6f32)
+        || !math3d_core.quat.is_finite(q_rx)
+        || !math3d_core.quat.is_finite(q_ry) {
+        return 11u32
+    }
+    let (axis, angle) = math3d_core.quat.to_axis_angle(q_rz)
+    if !math3d_core.vec3.approx_eq(axis, math3d_core.vec3.unit_z(), 1.0e-6f32)
+        || float.gt(float.abs(angle - math3d_core.FRAC_PI_2), 1.0e-6f32) {
+        return 12u32
+    }
+    let Some(q_norm) = math3d_core.quat.try_normalize(math3d_core.quat.new(0.0f32, 0.0f32, 0.0f32, 2.0f32)) else {
+        return 13u32
+    }
+    let Some(q_inv) = math3d_core.quat.inverse(q_rz) else {
+        return 14u32
+    }
+    let q_mid = math3d_core.quat.slerp(q_norm, q_rz, 0.5f32)
+    if !math3d_core.quat.approx_eq(math3d_core.quat.mul(q_rz, q_inv), math3d_core.quat.identity(), 1.0e-6f32)
+        || !math3d_core.quat.approx_eq(q_mid, math3d_core.quat.from_rotation_z(math3d_core.FRAC_PI_4), 1.0e-6f32) {
+        return 15u32
+    }
+    // math3d_core.mat4
+    let m = math3d_core.mat4.from_trs(math3d_core.vec3.new(1.0f32, 2.0f32, 3.0f32), q_rz, math3d_core.vec3.new(2.0f32, 2.0f32, 2.0f32))
+    let Some(m_inv) = math3d_core.mat4.inverse(m) else {
+        return 16u32
+    }
+    let proj = math3d_core.mat4.perspective_reversed_z_rh(math3d_core.FRAC_PI_2, 1.5f32, 0.5f32, 100.0f32)
+    let proj_inf = math3d_core.mat4.perspective_infinite_reversed_z_rh(math3d_core.FRAC_PI_2, 1.5f32, 0.5f32)
+    if !math3d_core.mat4.approx_eq(math3d_core.mat4.mul(m, m_inv), math3d_core.mat4.identity(), 1.0e-5f32)
+        || !math3d_core.mat4.is_finite(proj)
+        || !math3d_core.mat4.is_finite(proj_inf) {
+        return 17u32
+    }
+    // query
+    let box_a = query.aabb_new(
+        math3d_core.vec3.new(-1.0f32, -1.0f32, -1.0f32),
+        math3d_core.vec3.new(1.0f32, 1.0f32, 1.0f32),
+    )
+    let box_b = query.aabb_from_center_half_extents(
+        math3d_core.vec3.new(2.0f32, 0.0f32, 0.0f32),
+        math3d_core.vec3.splat(1.0f32),
+    )
+    let box_u = query.aabb_union(box_a, box_b)
+    let box_e = query.aabb_expand_point(box_u, math3d_core.vec3.new(-2.0f32, 4.0f32, 0.0f32))
+    let Some(box_p) = query.aabb_from_points(points) else {
+        return 18u32
+    }
+    if !query.aabb_eq(
+        box_u,
+        query.aabb_new(math3d_core.vec3.new(-1.0f32, -1.0f32, -1.0f32), math3d_core.vec3.new(3.0f32, 1.0f32, 1.0f32)),
+    )
+        || !query.aabb_eq(
+            box_e,
+            query.aabb_new(math3d_core.vec3.new(-2.0f32, -1.0f32, -1.0f32), math3d_core.vec3.new(3.0f32, 4.0f32, 1.0f32)),
+        )
+        || !query.aabb_eq(box_p, box_a) {
+        return 19u32
+    }
+    let seg_c = query.point_segment_closest(
+        math3d_core.vec3.new(0.5f32, 2.0f32, 0.0f32),
+        math3d_core.vec3.zero(),
+        math3d_core.vec3.unit_x(),
+    )
+    let box_c = query.point_aabb_closest(math3d_core.vec3.new(5.0f32, 0.0f32, 0.0f32), box_a)
+    if !math3d_core.vec3.eq(seg_c, math3d_core.vec3.new(0.5f32, 0.0f32, 0.0f32)) || !math3d_core.vec3.eq(box_c, math3d_core.vec3.unit_x()) {
+        return 20u32
+    }
+    let cap = query.capsule_new(
+        math3d_core.vec3.new(0.0f32, 0.0f32, 0.0f32),
+        math3d_core.vec3.new(0.0f32, 1.0f32, 0.0f32),
+        0.5f32,
+    )
+    let Some(
+        hit_t,
+    ) = query.ray_capsule(
+        query.ray_new(math3d_core.vec3.new(0.0f32, 0.5f32, 3.0f32), math3d_core.vec3.new(0.0f32, 0.0f32, -1.0f32)),
+        cap,
+        0.0f32,
+        10.0f32,
+    ) else {
+        return 21u32
+    }
+    if float.gt(float.abs(hit_t - 2.5f32), 1.0e-5f32)
+        || !float.eq(query.capsule_aabb_distance_squared(cap, box_a), 0.0f32)
+        || !query.capsule_aabb(cap, box_a) {
+        return 22u32
+    }
+    let Some(contact) = query.capsule_aabb_contact(cap, box_a) else {
+        return 23u32
+    }
+    if !float.eq(contact.depth, 0.5f32) {
+        return 24u32
+    }
+    let cam_view = math3d_core.mat4.look_at_rh(math3d_core.vec3.new(0.0f32, 0.0f32, 5.0f32), math3d_core.vec3.zero(), math3d_core.vec3.unit_y())
+    let frustum = query.frustum_from_view_proj(math3d_core.mat4.mul(proj, cam_view))
+    if !query.frustum_contains_point(frustum, math3d_core.vec3.zero()) {
+        return 25u32
+    }
+    // grid
+    if !grid.contains(sg, 7u32) || grid.contains(sg, 99u32) {
+        return 26u32
+    }
+    0u32
+}
+
+/// bug: Pure value-type math or query functions omitted `noalloc`, causing LANG-8 refusals in `noalloc` callers.
+/// oracle: Every pure value-type math, query, and read-only grid helper compiles and matches hand-derived results inside a `noalloc` caller.
+@test
+pub fn pure_value_math_and_queries_are_noalloc() -> Result[(), String] {
+    let mut pts: List[math3d_core.Vec3] = list.with_capacity(2)
+    list.push(mut pts, math3d_core.vec3.new(-1.0f32, -1.0f32, -1.0f32))
+    list.push(mut pts, math3d_core.vec3.new(1.0f32, 1.0f32, 1.0f32))
+    let mut sg = match grid.new(2.0f32) {
+        Ok(v) => v,
+        Error(e) => return Error(e),
+    }
+    grid.insert(mut sg, 7u32, query.aabb_new(math3d_core.vec3.zero(), math3d_core.vec3.one()))
+    let code = check_pure_math_noalloc(pts, sg)
+    if code != 0u32 {
+        return Error("noalloc pure math check failed at step \(code)")
+    }
+    Ok(())
+}

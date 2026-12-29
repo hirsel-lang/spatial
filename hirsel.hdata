@@ -1,0 +1,51 @@
+pkg_v1.Package(
+    name: "hirsel.ai/spatial",
+    version: "1.0.0",
+    min_hirsel: "0.6.0",
+    description: Some("Pure deterministic spatial queries, static and dynamic BVH, grids, Hi-Z and CPU occlusion."),
+    topics: Some(["spatial", "bvh", "occlusion", "hiz", "geometry"]),
+    charge: ChargeV1,
+    sources: [
+        ("query.hirsel", "query"),
+        ("grid.hirsel", "grid"),
+        ("bvh.hirsel", "bvh"),
+        ("dynamic_bvh.hirsel", "dynamic_bvh"),
+        ("occlusion.hirsel", "occlusion"),
+        ("hiz.hirsel", "occlusion"),
+    ],
+    dependencies: [
+        ("std", Toolchain(package: "std", major: 1, authority: [])),
+        (
+            "math3d_core",
+            Published(
+                package: "hirsel.ai/math3d",
+                major: 1,
+                root: "sha256:f053aec54c1841be8546aae6d23070565a6ec2fdbcd16df1272fc8b696325346",
+                locator: Git(
+                    url: "https://github.com/hirsel-lang/math3d",
+                    rev: "cc2508375311288584b0c6f162b583f59291e8d3",
+                    reference: None,
+                    dir: None,
+                ),
+                authority: [],
+            ),
+        ),
+    ],
+    tests: Some(Tests(
+        sources: [
+            ("tests/algebra_laws.hirsel", "laws"),
+            ("tests/query_laws.hirsel", "laws"),
+            ("tests/spatial_laws.hirsel", "laws"),
+            ("tests/dynamic_bvh_laws.hirsel", "laws"),
+            ("tests/determinism_laws.hirsel", "laws"),
+            ("tests/contact_laws.hirsel", "laws"),
+            ("tests/limits_laws.hirsel", "laws"),
+            ("tests/limits_vectors.hirsel", "laws"),
+            ("tests/occlusion_scene.hirsel", "laws"),
+            ("tests/occlusion_laws.hirsel", "laws"),
+        ],
+        root_limit: Some(268435456),
+        grants: [],
+        runs: [],
+    )),
+)
