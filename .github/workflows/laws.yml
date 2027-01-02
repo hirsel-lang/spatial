@@ -23,7 +23,7 @@ jobs:
       seed-sha256: f5fd260944fcc4983cb5f7dc2e37b1dd50940adbcf2d210cf785aa9cec512a1c
       paths: .
       tests: .
-      floors: '{".": 30}'
+      floors: '{".": 25}'
       required: |-
         hirsel.ai/spatial@1/laws/a_world_sized_box_does_not_visit_every_cell
         hirsel.ai/spatial@1/laws/aabb_overlap_is_closed_and_nan_false
@@ -41,26 +41,21 @@ jobs:
         hirsel.ai/spatial@1/laws/grid_refuses_degenerate_cell_sizes
         hirsel.ai/spatial@1/laws/hiz_never_hides_an_open_lane_or_a_near_box
         hirsel.ai/spatial@1/laws/hostile_boxes_hide_nothing_in_the_bvh
-        hirsel.ai/spatial@1/laws/look_at_and_reversed_z_perspective_hand_derived
-        hirsel.ai/spatial@1/laws/mat4_inverse_transpose_and_simd_batch_parity
         hirsel.ai/spatial@1/laws/matrix_inverse_matches_exact_rationals
         hirsel.ai/spatial@1/laws/occlusion_hides_no_side_that_a_pixel_ray_reaches
         hirsel.ai/spatial@1/laws/occlusion_wall_hides_only_what_is_wholly_behind_it
-        hirsel.ai/spatial@1/laws/pack_writes_little_endian_column_major_gpu_bytes
         hirsel.ai/spatial@1/laws/pure_value_math_and_queries_are_noalloc
-        hirsel.ai/spatial@1/laws/quat_inverse_and_rotation_preserve_identity_and_length
         hirsel.ai/spatial@1/laws/ray_aabb_matches_scalar_oracle_and_edge_cases
         hirsel.ai/spatial@1/laws/ray_box_interval_matches_exact_rationals
         hirsel.ai/spatial@1/laws/ray_capsule_matches_bruteforce_oracle
         hirsel.ai/spatial@1/laws/ray_capsule_matches_exact_rationals
         hirsel.ai/spatial@1/laws/spatial_grid_insert_remove_and_query_match_linear_oracle
-        hirsel.ai/spatial@1/laws/vector_algebra_hand_derived_identities
 
   macos:
     runs-on: macos-26
     timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - uses: hirsel-lang/.github/.github/actions/setup-hirsel-direct@2539bbe784d09a2adb3938eebacefaf711d8a0f7

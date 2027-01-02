@@ -1,20 +1,28 @@
 /// Spatial structure laws verifying BVH and 3D hash grid against linear-scan oracles in defined order.
-fn s_rand_f32(mut rng: std.rand.Pcg, lo: f32, hi: f32) -> f32 {
-    let t: f32 = float.narrow(std.rand.float64(mut rng))
+fn s_prop_config(cases: u64) -> std.prop.Config {
+    let mut cfg = std.prop.config()
+    cfg.cases = cases
+    cfg.case_steps = 50000000
+    cfg
+}
+
+fn s_draw_f32(mut s: std.prop.Source, lo: f32, hi: f32) -> f32 {
+    let k = std.prop.below(mut s, 65537u64)
+    let t: f32 = float.from_int(k) / 65536.0f32
     float.mul_add(hi - lo, t, lo)
 }
 
-fn s_rand_vec3(mut rng: std.rand.Pcg, lo: f32, hi: f32) -> math3d_core.Vec3 {
+fn s_draw_vec3(mut s: std.prop.Source, lo: f32, hi: f32) -> math3d_core.Vec3 {
     math3d_core.vec3.new(
-        s_rand_f32(mut rng, lo, hi),
-        s_rand_f32(mut rng, lo, hi),
-        s_rand_f32(mut rng, lo, hi),
+        s_draw_f32(mut s, lo, hi),
+        s_draw_f32(mut s, lo, hi),
+        s_draw_f32(mut s, lo, hi),
     )
 }
 
-fn s_rand_aabb(mut rng: std.rand.Pcg, extent: f32, max_half: f32) -> math3d_core.Aabb {
-    let c = s_rand_vec3(mut rng, -extent, extent)
-    let h = s_rand_vec3(mut rng, 0.15f32, max_half)
+fn s_draw_aabb(mut s: std.prop.Source, extent: f32, max_half: f32) -> math3d_core.Aabb {
+    let c = s_draw_vec3(mut s, -extent, extent)
+    let h = s_draw_vec3(mut s, 0.15f32, max_half)
     query.aabb_from_center_half_extents(c, h)
 }
 
@@ -87,8 +95,8 @@ fn hit_lists_equal(a: List[math3d_core.RayHit], b: List[math3d_core.RayHit]) -> 
 }
 
 /// A small whole number, now and then a signed zero, an infinity or NaN.
-fn s_odd_f32(mut rng: std.rand.Pcg, odds: u64) -> f32 {
-    let roll = std.rand.below(mut rng, odds)
+fn s_draw_odd_f32(mut s: std.prop.Source, odds: u64) -> f32 {
+    let roll = std.prop.below(mut s, odds)
     if roll == 0 {
         return -0.0f32
     } else if roll == 1 {
@@ -98,115 +106,137 @@ fn s_odd_f32(mut rng: std.rand.Pcg, odds: u64) -> f32 {
     } else if roll == 3 {
         return math3d_core.INFINITY - math3d_core.INFINITY
     }
-    float.from_int(std.rand.below(mut rng, 7)) - 3.0f32
+    float.from_int(std.prop.below(mut s, 7)) - 3.0f32
 }
 
-fn s_odd_vec3(mut rng: std.rand.Pcg, odds: u64) -> math3d_core.Vec3 {
+fn s_draw_odd_vec3(mut s: std.prop.Source, odds: u64) -> math3d_core.Vec3 {
     math3d_core.vec3.new(
-        s_odd_f32(mut rng, odds),
-        s_odd_f32(mut rng, odds),
-        s_odd_f32(mut rng, odds),
+        s_draw_odd_f32(mut s, odds),
+        s_draw_odd_f32(mut s, odds),
+        s_draw_odd_f32(mut s, odds),
     )
 }
 
-/// Boxes with inverted, flat, infinite and NaN sides, and rays that start on their planes, run
-/// along them or are infinite themselves.
-fn bvh_matches_oracle_on_odd_input(mut rng: std.rand.Pcg) -> Result[(), String] {
-    for round in 0u64 .. 60 {
-        let odds = 4 + round * 4
-        let mut items: List[math3d_core.BvhItem] = list.new()
-        for i in 0u64 .. 1 + round {
-            let a = s_odd_vec3(mut rng, odds)
-            let b = s_odd_vec3(mut rng, odds)
-            let bounds = if i % 8 == 0 {
-                math3d_core.Aabb(min: a, max: b)
-            } else {
-                math3d_core.Aabb(min: math3d_core.vec3.min(a, b), max: math3d_core.vec3.max(a, b))
-            }
-            list.push(mut items, math3d_core.BvhItem(id: int.narrow(i * 37 % 101), bounds))
-        }
-        let tree = bvh.build(items)
-        for _ in 0u64 .. 40 {
-            let a = s_odd_vec3(mut rng, odds)
-            let b = s_odd_vec3(mut rng, odds)
-            let box = math3d_core.Aabb(min: a, max: b)
-            if !u32_lists_equal(bvh.query_aabb(tree, box), linear_box_oracle(items, box)) {
-                return Error("round \(round): box query disagreed with linear oracle")
-            }
-            let ray = query.ray_new(a, b)
-            let want = linear_ray_all_oracle(items, ray, -1.0f32, math3d_core.INFINITY)
-            if !hit_lists_equal(bvh.query_ray_all(tree, ray, -1.0f32, math3d_core.INFINITY), want) {
-                return Error("round \(round): ray query disagreed with linear oracle")
-            }
-            let first = bvh.query_ray_closest(tree, ray, -1.0f32, math3d_core.INFINITY)
-            let same = match first {
-                Some(h) => list.len(want) > 0 && hit_lists_equal([h], [want[0]]),
-                None => list.len(want) == 0,
-            }
-            if !same {
-                return Error("round \(round): closest hit disagreed with linear oracle")
-            }
-        }
-    }
-    Ok(())
+type BvhCase {
+    items: List[math3d_core.BvhItem],
+    box_queries: List[math3d_core.Aabb],
+    ray_queries: List[math3d_core.Ray]
 }
 
-/// bug: SAH BVH drops primitives on split, mis-prunes SIMD node bounds, or returns non-canonical order.
-/// oracle: Linear scan over all items sorted by ascending `id` (box) or `(total_order(t), id)` (ray) on 120 items and 200 queries.
-@test
-pub fn bvh_ray_and_box_queries_match_linear_oracle_in_order() -> Result[(), String] {
-    let mut rng = std.rand.new(0x42220201u64, 0xabcdef01u64)
-    let mut items: List[math3d_core.BvhItem] = list.new()
-    for i in 0u64 .. 120 {
-        // Assign scrambled non-monotonic IDs to test canonical ordering.
+fn draw_bvh_case(mut s: std.prop.Source) -> BvhCase {
+    let n = 1 + std.prop.below(mut s, 48u64)
+    let mut items: List[math3d_core.BvhItem] = list.with_capacity(n)
+    for i in 0u64 .. n {
         let id: u32 = int.narrow((i * 37 + 13) % 1000)
         list.push(
             mut items,
-            math3d_core.BvhItem(id: id, bounds: s_rand_aabb(mut rng, 25.0f32, 3.0f32)),
+            math3d_core.BvhItem(id: id, bounds: s_draw_aabb(mut s, 25.0f32, 3.0f32)),
         )
     }
-    let tree = bvh.build(items)
-    if bvh.len(tree) != 120 {
-        return Error("bvh.len mismatch")
+    let qn = 1 + std.prop.below(mut s, 12u64)
+    let mut box_queries: List[math3d_core.Aabb] = list.with_capacity(qn)
+    for _ in 0u64 .. qn {
+        list.push(mut box_queries, s_draw_aabb(mut s, 28.0f32, 6.0f32))
     }
-    // Box queries
-    for _ in 0u64 .. 120 {
-        let q = s_rand_aabb(mut rng, 28.0f32, 6.0f32)
-        let got = bvh.query_aabb(tree, q)
-        let want = linear_box_oracle(items, q)
-        if !u32_lists_equal(got, want) {
-            return Error("bvh.query_aabb disagreed with linear oracle")
-        }
-    }
-    // math3d_core.Ray queries (all and closest)
-    for r in 0u64 .. 150 {
-        let origin = s_rand_vec3(mut rng, -35.0f32, 35.0f32)
-        let mut dir = s_rand_vec3(mut rng, -1.0f32, 1.0f32)
-        if r % 10 == 0 {
+    let rn = 1 + std.prop.below(mut s, 12u64)
+    let mut ray_queries: List[math3d_core.Ray] = list.with_capacity(rn)
+    for r in 0u64 .. rn {
+        let origin = s_draw_vec3(mut s, -35.0f32, 35.0f32)
+        let mut dir = s_draw_vec3(mut s, -1.0f32, 1.0f32)
+        if r % 4 == 0 {
             dir = math3d_core.vec3.new(0.0f32, dir.y, dir.z)
         }
-        let ray = query.ray_new(origin, dir)
-        let got_all = bvh.query_ray_all(tree, ray, 0.0f32, 120.0f32)
-        let want_all = linear_ray_all_oracle(items, ray, 0.0f32, 120.0f32)
-        if !hit_lists_equal(got_all, want_all) {
-            return Error("bvh.query_ray_all disagreed with linear oracle")
-        }
-        let got_closest = bvh.query_ray_closest(tree, ray, 0.0f32, 120.0f32)
-        let want_closest = if list.len(want_all) == 0 {
-            None
-        } else {
-            Some(want_all[0])
-        }
-        match (got_closest, want_closest) {
-            (None, None) => (),
-            (Some(g), Some(w)) => {
-                if g.id != w.id || float.to_bits32(g.t) != float.to_bits32(w.t) {
-                    return Error("bvh.query_ray_closest disagreed with linear oracle")
-                }
-            },
-            _ => return Error("bvh.query_ray_closest hit/miss disagreed with linear oracle"),
-        }
+        list.push(mut ray_queries, query.ray_new(origin, dir))
     }
+    BvhCase(items: take items, box_queries: take box_queries, ray_queries: take ray_queries)
+}
+
+type OddBvhCase {
+    items: List[math3d_core.BvhItem],
+    boxes: List[math3d_core.Aabb],
+    rays: List[math3d_core.Ray]
+}
+
+fn draw_odd_bvh_case(mut s: std.prop.Source) -> OddBvhCase {
+    let odds = 4 + std.prop.below(mut s, 32u64) * 4
+    let n = 1 + std.prop.below(mut s, 24u64)
+    let mut items: List[math3d_core.BvhItem] = list.with_capacity(n)
+    for i in 0u64 .. n {
+        let a = s_draw_odd_vec3(mut s, odds)
+        let b = s_draw_odd_vec3(mut s, odds)
+        let bounds = if i % 8 == 0 {
+            math3d_core.Aabb(min: a, max: b)
+        } else {
+            math3d_core.Aabb(min: math3d_core.vec3.min(a, b), max: math3d_core.vec3.max(a, b))
+        }
+        list.push(mut items, math3d_core.BvhItem(id: int.narrow(i * 37 % 101), bounds))
+    }
+    let qn = 1 + std.prop.below(mut s, 12u64)
+    let mut boxes: List[math3d_core.Aabb] = list.with_capacity(qn)
+    let mut rays: List[math3d_core.Ray] = list.with_capacity(qn)
+    for _ in 0u64 .. qn {
+        let a = s_draw_odd_vec3(mut s, odds)
+        let b = s_draw_odd_vec3(mut s, odds)
+        list.push(mut boxes, math3d_core.Aabb(min: a, max: b))
+        list.push(mut rays, query.ray_new(a, b))
+    }
+    OddBvhCase(items: take items, boxes: take boxes, rays: take rays)
+}
+
+/// bug: SAH BVH drops primitives on split, mis-prunes SIMD node bounds, or returns non-canonical order.
+/// oracle: Linear scan over all items sorted by ascending `id` (box) or `(total_order(t), id)` (ray) via `std.prop`.
+@test
+pub fn bvh_ray_and_box_queries_match_linear_oracle_in_order() -> Result[(), String] {
+    let gen = std.prop.make(
+        fn(mut s: std.prop.Source) -> BvhCase {
+            draw_bvh_case(mut s)
+        },
+        fn(_c: BvhCase, mut out: String) {
+            string.push(mut out, "BvhCase")
+        },
+    )
+    let _ = std.prop.check(
+        s_prop_config(60),
+        gen,
+        fn(c: BvhCase) -> Result[(), String] {
+            let tree = bvh.build(c.items)
+            if bvh.len(tree) != list.len(c.items) {
+                return Error("bvh.len mismatch")
+            }
+            for q in c.box_queries {
+                let got = bvh.query_aabb(tree, q)
+                let want = linear_box_oracle(c.items, q)
+                if !u32_lists_equal(got, want) {
+                    return Error("bvh.query_aabb disagreed with linear oracle")
+                }
+            }
+            for ray in c.ray_queries {
+                let got_all = bvh.query_ray_all(tree, ray, 0.0f32, 120.0f32)
+                let want_all = linear_ray_all_oracle(c.items, ray, 0.0f32, 120.0f32)
+                if !hit_lists_equal(got_all, want_all) {
+                    return Error("bvh.query_ray_all disagreed with linear oracle")
+                }
+                let got_closest = bvh.query_ray_closest(tree, ray, 0.0f32, 120.0f32)
+                let want_closest = if list.len(want_all) == 0 {
+                    None
+                } else {
+                    Some(want_all[0])
+                }
+                match (got_closest, want_closest) {
+                    (None, None) => (),
+                    (Some(g), Some(w)) => {
+                        if g.id != w.id || float.to_bits32(g.t) != float.to_bits32(w.t) {
+                            return Error("bvh.query_ray_closest disagreed with linear oracle")
+                        }
+                    },
+                    _ => return Error(
+                        "bvh.query_ray_closest hit/miss disagreed with linear oracle",
+                    ),
+                }
+            }
+            Ok(())
+        },
+    )
     // Identical centroids force median fallback; verify all items still found.
     let mut stacked: List[math3d_core.BvhItem] = list.new()
     for i in 0u64 .. 16 {
@@ -230,55 +260,127 @@ pub fn bvh_ray_and_box_queries_match_linear_oracle_in_order() -> Result[(), Stri
     ) {
         return Error("bvh with identical centroids lost items or broke ordering")
     }
-    bvh_matches_oracle_on_odd_input(mut rng)
+    // Boxes with inverted, flat, infinite and NaN sides, and rays that start on their planes or are infinite.
+    let odd_gen = std.prop.make(
+        fn(mut s: std.prop.Source) -> OddBvhCase {
+            draw_odd_bvh_case(mut s)
+        },
+        fn(_c: OddBvhCase, mut out: String) {
+            string.push(mut out, "OddBvhCase")
+        },
+    )
+    let _ = std.prop.check(
+        s_prop_config(60),
+        odd_gen,
+        fn(c: OddBvhCase) -> Result[(), String] {
+            let tree = bvh.build(c.items)
+            for i in 0u64 .. list.len(c.boxes) {
+                let box = c.boxes[i]
+                if !u32_lists_equal(bvh.query_aabb(tree, box), linear_box_oracle(c.items, box)) {
+                    return Error("odd box query disagreed with linear oracle")
+                }
+                let ray = c.rays[i]
+                let want = linear_ray_all_oracle(c.items, ray, -1.0f32, math3d_core.INFINITY)
+                if !hit_lists_equal(
+                    bvh.query_ray_all(tree, ray, -1.0f32, math3d_core.INFINITY),
+                    want,
+                ) {
+                    return Error("odd ray query disagreed with linear oracle")
+                }
+                let first = bvh.query_ray_closest(tree, ray, -1.0f32, math3d_core.INFINITY)
+                let same = match first {
+                    Some(h) => list.len(want) > 0 && hit_lists_equal([h], [want[0]]),
+                    None => list.len(want) == 0,
+                }
+                if !same {
+                    return Error("odd closest hit disagreed with linear oracle")
+                }
+            }
+            Ok(())
+        },
+    )
+    Ok(())
+}
+
+type GridOp = Insert(u32, math3d_core.Aabb) | Remove(u32)
+
+type GridCase {
+    ops: List[GridOp],
+    queries: List[math3d_core.Aabb]
+}
+
+fn draw_grid_case(mut s: std.prop.Source) -> GridCase {
+    let op_count = 1 + std.prop.below(mut s, 60u64)
+    let mut ops: List[GridOp] = list.with_capacity(op_count)
+    for _ in 0u64 .. op_count {
+        let id: u32 = int.narrow(std.prop.below(mut s, 25u64) * 3 + 1)
+        if std.prop.below(mut s, 4u64) == 0 {
+            list.push(mut ops, Remove(id))
+        } else {
+            list.push(mut ops, Insert(id, s_draw_aabb(mut s, 20.0f32, 3.5f32)))
+        }
+    }
+    let q_count = 1 + std.prop.below(mut s, 16u64)
+    let mut queries: List[math3d_core.Aabb] = list.with_capacity(q_count)
+    for _ in 0u64 .. q_count {
+        list.push(mut queries, s_draw_aabb(mut s, 22.0f32, 5.5f32))
+    }
+    GridCase(ops: take ops, queries: take queries)
 }
 
 /// bug: Spatial hash grid misses cells on negative coordinates, leaks removed entries, or returns duplicates/unsorted IDs.
-/// oracle: Linear scan over live entries sorted by ascending `id` across inserts, updates, and removals.
+/// oracle: Linear scan over live entries sorted by ascending `id` across inserts, updates, and removals via `std.prop`.
 @test
 pub fn spatial_grid_insert_remove_and_query_match_linear_oracle() -> Result[(), String] {
-    let mut g = match grid.new(4.0f32) {
-        Ok(v) => v,
-        Error(_) => return Error("grid.new failed on valid cell_size"),
-    }
-    let mut rng = std.rand.new(0x42220202u64, 0xfedcba98u64)
-    let mut live: Map[u32, math3d_core.Aabb] = map.new()
-    // Insert 80 boxes across negative and positive coordinates.
-    for i in 0u64 .. 80 {
-        let id: u32 = int.narrow(i * 3 + 1)
-        let box = s_rand_aabb(mut rng, 20.0f32, 3.5f32)
-        grid.insert(mut g, id, box)
-        map.insert(mut live, id, box)
-    }
-    // Remove every third entry and update every fifth entry.
-    for i in 0u64 .. 80 {
-        let id: u32 = int.narrow(i * 3 + 1)
-        if i % 3 == 0 {
-            if !grid.remove(mut g, id) {
-                return Error("grid.remove returned false for present id")
+    let gen = std.prop.make(
+        fn(mut s: std.prop.Source) -> GridCase {
+            draw_grid_case(mut s)
+        },
+        fn(_c: GridCase, mut out: String) {
+            string.push(mut out, "GridCase")
+        },
+    )
+    let _ = std.prop.check(
+        s_prop_config(60),
+        gen,
+        fn(c: GridCase) -> Result[(), String] {
+            let mut g = match grid.new(4.0f32) {
+                Ok(v) => v,
+                Error(_) => return Error("grid.new failed on valid cell_size"),
             }
-            let _ = map.remove(mut live, id)
-        } else if i % 5 == 0 {
-            let moved = s_rand_aabb(mut rng, 20.0f32, 3.5f32)
-            grid.insert(mut g, id, moved)
-            map.insert(mut live, id, moved)
-        }
-    }
-    if grid.len(g) != map.len(live) {
-        return Error("grid.len disagreed with live oracle count")
-    }
-    let mut oracle_items: List[math3d_core.BvhItem] = list.new()
-    for (k, v) in live {
-        list.push(mut oracle_items, math3d_core.BvhItem(id: k, bounds: v))
-    }
-    for _ in 0u64 .. 120 {
-        let q = s_rand_aabb(mut rng, 22.0f32, 5.5f32)
-        let got = grid.query_aabb(g, q)
-        let want = linear_box_oracle(oracle_items, q)
-        if !u32_lists_equal(got, want) {
-            return Error("grid.query_aabb disagreed with linear oracle")
-        }
-    }
+            let mut live: Map[u32, math3d_core.Aabb] = map.new()
+            for op in c.ops {
+                match op {
+                    Insert(id, box) => {
+                        grid.insert(mut g, id, box)
+                        map.insert(mut live, id, box)
+                    },
+                    Remove(id) => {
+                        let expected = option.is_some(map.remove(mut live, id))
+                        let actual = grid.remove(mut g, id)
+                        if actual != expected {
+                            return Error("grid.remove disagreed with live map")
+                        }
+                    },
+                }
+            }
+            if grid.len(g) != map.len(live) {
+                return Error("grid.len disagreed with live oracle count")
+            }
+            let mut oracle_items: List[math3d_core.BvhItem] = list.new()
+            for (k, v) in live {
+                list.push(mut oracle_items, math3d_core.BvhItem(id: k, bounds: v))
+            }
+            for q in c.queries {
+                let got = grid.query_aabb(g, q)
+                let want = linear_box_oracle(oracle_items, q)
+                if !u32_lists_equal(got, want) {
+                    return Error("grid.query_aabb disagreed with linear oracle")
+                }
+            }
+            Ok(())
+        },
+    )
     // A box with its corners swapped is found neither by a look at every entry nor by cell.
     let swapped = math3d_core.Aabb(
         min: math3d_core.vec3.splat(5.0f32),

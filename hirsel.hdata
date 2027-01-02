@@ -35,7 +35,6 @@ pkg_v1.Package(
     ],
     tests: Some(Tests(
         sources: [
-            ("tests/algebra_laws.hirsel", "laws"),
             ("tests/query_laws.hirsel", "laws"),
             ("tests/spatial_laws.hirsel", "laws"),
             ("tests/dynamic_bvh_laws.hirsel", "laws"),

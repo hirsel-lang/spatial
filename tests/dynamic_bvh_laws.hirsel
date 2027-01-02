@@ -1,3 +1,22 @@
+fn s_rand_f32(mut rng: std.rand.Pcg, lo: f32, hi: f32) -> f32 {
+    let t: f32 = float.narrow(std.rand.float64(mut rng))
+    float.mul_add(hi - lo, t, lo)
+}
+
+fn s_rand_vec3(mut rng: std.rand.Pcg, lo: f32, hi: f32) -> math3d_core.Vec3 {
+    math3d_core.vec3.new(
+        s_rand_f32(mut rng, lo, hi),
+        s_rand_f32(mut rng, lo, hi),
+        s_rand_f32(mut rng, lo, hi),
+    )
+}
+
+fn s_rand_aabb(mut rng: std.rand.Pcg, extent: f32, max_half: f32) -> math3d_core.Aabb {
+    let c = s_rand_vec3(mut rng, -extent, extent)
+    let h = s_rand_vec3(mut rng, 0.15f32, max_half)
+    query.aabb_from_center_half_extents(c, h)
+}
+
 fn check_dynamic(
     tree: dynamic_bvh.Tree,
     items: List[math3d_core.BvhItem],

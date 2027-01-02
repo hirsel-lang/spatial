@@ -54,10 +54,7 @@ pub fn len(grid: SpatialGrid) -> u64 noalloc {
 }
 
 pub fn contains(grid: SpatialGrid, id: u32) -> bool noalloc {
-    match map.get(grid.entries, id) {
-        Some(_) => true,
-        None => false,
-    }
+    option.is_some(map.get(grid.entries, id))
 }
 
 fn cell_coord(v: f32, inv_cell_size: f32) -> i32 {

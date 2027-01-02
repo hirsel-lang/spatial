@@ -375,3 +375,113 @@ pub fn frustum_extraction_and_culling_match_clip_space_oracle() -> Result[(), St
     }
     Ok(())
 }
+
+fn check_pure_spatial_noalloc(points: List[math3d_core.Vec3], sg: grid.SpatialGrid) -> u32 noalloc {
+    let box_a = query.aabb_new(
+        math3d_core.vec3.new(-1.0f32, -1.0f32, -1.0f32),
+        math3d_core.vec3.new(1.0f32, 1.0f32, 1.0f32),
+    )
+    let box_b = query.aabb_from_center_half_extents(
+        math3d_core.vec3.new(2.0f32, 0.0f32, 0.0f32),
+        math3d_core.vec3.splat(1.0f32),
+    )
+    let box_u = query.aabb_union(box_a, box_b)
+    let box_e = query.aabb_expand_point(box_u, math3d_core.vec3.new(-2.0f32, 4.0f32, 0.0f32))
+    let Some(box_p) = query.aabb_from_points(points) else {
+        return 1u32
+    }
+    if !query.aabb_eq(
+        box_u,
+        query.aabb_new(
+            math3d_core.vec3.new(-1.0f32, -1.0f32, -1.0f32),
+            math3d_core.vec3.new(3.0f32, 1.0f32, 1.0f32),
+        ),
+    )
+        || !query.aabb_eq(
+            box_e,
+            query.aabb_new(
+                math3d_core.vec3.new(-2.0f32, -1.0f32, -1.0f32),
+                math3d_core.vec3.new(3.0f32, 4.0f32, 1.0f32),
+            ),
+        )
+        || !query.aabb_eq(box_p, box_a) {
+        return 2u32
+    }
+    let seg_c = query.point_segment_closest(
+        math3d_core.vec3.new(0.5f32, 2.0f32, 0.0f32),
+        math3d_core.vec3.zero(),
+        math3d_core.vec3.unit_x(),
+    )
+    let box_c = query.point_aabb_closest(math3d_core.vec3.new(5.0f32, 0.0f32, 0.0f32), box_a)
+    if !math3d_core.vec3.eq(seg_c, math3d_core.vec3.new(0.5f32, 0.0f32, 0.0f32))
+        || !math3d_core.vec3.eq(box_c, math3d_core.vec3.unit_x()) {
+        return 3u32
+    }
+    let cap = query.capsule_new(
+        math3d_core.vec3.new(0.0f32, 0.0f32, 0.0f32),
+        math3d_core.vec3.new(0.0f32, 1.0f32, 0.0f32),
+        0.5f32,
+    )
+    let Some(
+        hit_t,
+    ) = query.ray_capsule(
+        query.ray_new(
+            math3d_core.vec3.new(0.0f32, 0.5f32, 3.0f32),
+            math3d_core.vec3.new(0.0f32, 0.0f32, -1.0f32),
+        ),
+        cap,
+        0.0f32,
+        10.0f32,
+    ) else {
+        return 4u32
+    }
+    if float.gt(float.abs(hit_t - 2.5f32), 1.0e-5f32)
+        || !float.eq(query.capsule_aabb_distance_squared(cap, box_a), 0.0f32)
+        || !query.capsule_aabb(cap, box_a) {
+        return 5u32
+    }
+    let Some(contact) = query.capsule_aabb_contact(cap, box_a) else {
+        return 6u32
+    }
+    if !float.eq(contact.depth, 0.5f32) {
+        return 7u32
+    }
+    let proj = math3d_core.mat4.perspective_reversed_z_rh(
+        math3d_core.FRAC_PI_2,
+        1.5f32,
+        0.5f32,
+        100.0f32,
+    )
+    let cam_view = math3d_core.mat4.look_at_rh(
+        math3d_core.vec3.new(0.0f32, 0.0f32, 5.0f32),
+        math3d_core.vec3.zero(),
+        math3d_core.vec3.unit_y(),
+    )
+    let frustum = query.frustum_from_view_proj(math3d_core.mat4.mul(proj, cam_view))
+    if !query.frustum_contains_point(frustum, math3d_core.vec3.zero()) {
+        return 8u32
+    }
+    if !grid.contains(sg, 7u32) || grid.contains(sg, 99u32) {
+        return 9u32
+    }
+    0u32
+}
+
+/// bug: Pure value-type spatial query or read-only grid functions omitted `noalloc`, causing LANG-8 refusals in `noalloc` callers.
+/// oracle: Every pure value-type spatial query and read-only grid helper compiles and matches hand-derived results inside a `noalloc` caller.
+@test
+pub fn pure_value_math_and_queries_are_noalloc() -> Result[(), String] {
+    let mut pts: List[math3d_core.Vec3] = list.with_capacity(2)
+    list.push(mut pts, math3d_core.vec3.new(-1.0f32, -1.0f32, -1.0f32))
+    list.push(mut pts, math3d_core.vec3.new(1.0f32, 1.0f32, 1.0f32))
+    let mut sg = match grid.new(2.0f32) {
+        Ok(v) => v,
+        Error(e) => return Error(e),
+    }
+    grid.insert(mut sg, 7u32, query.aabb_new(math3d_core.vec3.zero(), math3d_core.vec3.one()))
+    let code = check_pure_spatial_noalloc(pts, sg)
+    if code != 0u32 {
+        return Error("noalloc spatial query check failed at step \(code)")
+    }
+    Ok(())
+}
